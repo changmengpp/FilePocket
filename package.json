@@ -1,0 +1,96 @@
+{
+  "name": "filepocket",
+  "version": "0.8.0",
+  "private": true,
+  "description": "FilePocket — 本地优先、标签驱动的文档库",
+  "author": "FilePocket contributors",
+  "license": "MIT",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "concurrently -k -n VITE,ELECTRON -c cyan,magenta \"vite --port 5273 --strictPort\" \"wait-on tcp:127.0.0.1:5273 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5273 electron .\"",
+    "dev:web": "vite --port 5273 --strictPort",
+    "start": "vite build && electron .",
+    "typecheck": "tsc --noEmit",
+    "build:renderer": "vite build",
+    "build:win": "vite build && electron-builder --win portable --x64",
+    "build:dir": "vite build && electron-builder --dir",
+    "icon": "python scripts/make_icon.py",
+    "demo": "python scripts/seed_demo.py",
+    "screenshot": "vite build && cross-env KURA_AUTO_DEMO=1 KURA_SCREENSHOT_PATH=shots/home.png KURA_SCREENSHOT_DELAY=6000 electron ."
+  },
+  "dependencies": {
+    "chokidar": "^3.6.0",
+    "jszip": "^3.10.1",
+    "mammoth": "^1.9.0",
+    "pdfjs-dist": "3.11.174",
+    "sql.js": "^1.13.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/manrope": "^5.2.5",
+    "@types/node": "^22.15.0",
+    "@types/prismjs": "^1.26.5",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "dompurify": "^3.2.4",
+    "electron": "37.2.6",
+    "electron-builder": "26.18.0",
+    "lucide-react": "^0.468.0",
+    "prismjs": "^1.29.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "wait-on": "^8.0.3"
+  },
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=20"
+  },
+  "build": {
+    "appId": "io.filepocket.app",
+    "productName": "FilePocket",
+    "copyright": "Copyright © 2026 FilePocket contributors",
+    "asar": true,
+    "npmRebuild": false,
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md",
+      "package.json",
+      "!node_modules/canvas/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/sample-library",
+        "to": "sample-library"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "FilePocket-${version}-portable.${ext}"
+    },
+    "portable": {
+      "artifactName": "FilePocket-${version}-portable.${ext}",
+      "requestExecutionLevel": "user"
+    }
+  }
+}

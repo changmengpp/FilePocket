@@ -1,0 +1,75 @@
+{
+  "version": 2,
+  "libraryRoots": [
+    "C:\\Users\\YOUR_NAME\\Downloads",
+    "C:\\Users\\YOUR_NAME\\Pictures",
+    "C:\\Users\\YOUR_NAME\\Music",
+    "C:\\Users\\YOUR_NAME\\Videos",
+    "D:\\Documents\\KuraLibrary"
+  ],
+  "libraryRoot": "C:\\Users\\YOUR_NAME\\Downloads",
+  "autoIndex": {
+    "rulesVersion": 2,
+    "initialCompleted": true,
+    "completedAt": 1760000000000,
+    "autoRoots": [
+      "C:\\Users\\YOUR_NAME\\Downloads",
+      "C:\\Users\\YOUR_NAME\\Pictures",
+      "C:\\Users\\YOUR_NAME\\Music",
+      "C:\\Users\\YOUR_NAME\\Videos"
+    ],
+    "shallowRoots": [
+      "C:\\Users\\YOUR_NAME\\Downloads",
+      "C:\\Users\\YOUR_NAME\\Pictures",
+      "C:\\Users\\YOUR_NAME\\Music",
+      "C:\\Users\\YOUR_NAME\\Videos"
+    ]
+  },
+  "watch": {
+    "enabled": true,
+    "usePolling": false,
+    "debounceMs": 900
+  },
+  "ignoredDirs": [
+    "node_modules",
+    ".git",
+    "$RECYCLE.BIN",
+    "System Volume Information"
+  ],
+  "skipHidden": true,
+  "trashRetentionDays": 30,
+  "theme": "light",
+  "defaultView": "grid",
+  "ai": {
+    "enabled": false,
+    "baseUrl": "https://api.deepseek.com/v1",
+    "apiKey": "sk-REPLACE_WITH_YOUR_KEY",
+    "model": "deepseek-flash",
+    "temperature": 0.3,
+    "maxTokens": 320,
+    "timeoutMs": 60000,
+    "autoTagOnImport": false,
+    "promptLanguage": "zh"
+  },
+  "typography": {
+    "globalScale": 1,
+    "sections": {
+      "sidebar": 1,
+      "library": 1,
+      "tags": 1,
+      "detail": 1,
+      "settings": 1.08
+    }
+  },
+  "preview": {
+    "maxFileSizeMB": 80,
+    "maxTextChars": 200000
+  },
+  "scan": {
+    "maxContentFileSizeMB": 25,
+    "contentConcurrency": 2
+  },
+  "ui": {
+    "hideHelpText": false
+  }
+}

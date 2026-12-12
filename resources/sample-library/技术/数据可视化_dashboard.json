@@ -1,0 +1,57 @@
+{
+  "title": "KuraDocs 资料库概览",
+  "period": "2024-Q4",
+  "theme": {
+    "background": "#F3EFE6",
+    "accent": "#DF6746",
+    "ink": "#20251F"
+  },
+  "kpis": [
+    {
+      "label": "已索引文档",
+      "value": 1286,
+      "delta": 0.084
+    },
+    {
+      "label": "本月新增",
+      "value": 143,
+      "delta": 0.211
+    },
+    {
+      "label": "标签总数",
+      "value": 68,
+      "delta": 0.034
+    },
+    {
+      "label": "全文覆盖率",
+      "value": 0.927,
+      "delta": 0.052
+    }
+  ],
+  "charts": {
+    "weekly_imports": [
+      12,
+      18,
+      15,
+      26,
+      22,
+      31,
+      19
+    ],
+    "type_distribution": {
+      "pdf": 38,
+      "docx": 24,
+      "xlsx": 15,
+      "pptx": 9,
+      "code": 14
+    },
+    "top_tags": [
+      "合同",
+      "人工智能",
+      "实验报告",
+      "财务",
+      "会议"
+    ]
+  },
+  "notes": "演示数据。实际数值来自本地索引，不会上传。"
+}
