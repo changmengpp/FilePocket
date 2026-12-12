@@ -39,6 +39,11 @@ export function DocQaModal({ file, aiEnabled, onClose, onOpenSettings }: DocQaMo
     [messages]
   );
 
+  const pushMessage = (message: QaMessage) => {
+    // 只保留当前界面还需要展示的最近对话，避免长时间问答让数组持续增长。
+    setMessages((prev) => [...prev, message].slice(-20));
+  };
+
   const ask = async (question: string) => {
     const value = question.trim();
     if (!value || busy) return;
@@ -52,7 +57,7 @@ export function DocQaModal({ file, aiEnabled, onClose, onOpenSettings }: DocQaMo
       return;
     }
     setInput('');
-    setMessages((prev) => [...prev, { role: 'user', content: value }]);
+    pushMessage({ role: 'user', content: value });
     setBusy(true);
     try {
       const result = await window.kura.ai.ask({
@@ -60,7 +65,7 @@ export function DocQaModal({ file, aiEnabled, onClose, onOpenSettings }: DocQaMo
         question: value,
         history: history.slice(-6),
       });
-      setMessages((prev) => [...prev, { role: 'assistant', content: result.answer }]);
+      pushMessage({ role: 'assistant', content: result.answer });
     } catch (error) {
       toast('文档问答失败', { tone: 'error', detail: errorMessage(error) });
     } finally {

@@ -114,7 +114,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.hints = boot?.config.ui?.hideHelpText ? 'off' : 'on';
-  }, [boot?.config.ui?.hideHelpText]);
+    document.documentElement.dataset.motion = boot?.config.ui?.animations === false ? 'off' : 'on';
+  }, [boot?.config.ui?.hideHelpText, boot?.config.ui?.animations]);
 
   useEffect(() => {
     if (!boot) return;
@@ -217,6 +218,10 @@ export default function App() {
         const data = payload as { message?: string };
         toast('AI 自动打标失败', { tone: 'error', detail: data?.message });
       }),
+      window.kura.on('db:saveError', (payload) => {
+        const data = payload as { message?: string };
+        toast('数据保存失败', { tone: 'error', detail: data?.message });
+      }),
     ];
     return () => {
       window.clearTimeout(timer);
@@ -228,6 +233,35 @@ export default function App() {
   useEffect(() => {
     workspaceRef.current?.scrollTo({ top: 0 });
   }, [page, selectedFileId]);
+
+  useEffect(() => {
+    // 防止同一按钮在极短时间内重复触发网络/扫描/保存等重操作。
+    // 不同按钮、标签、文件卡片不受影响。
+    let lastTarget: Element | null = null;
+    let lastAt = 0;
+    const onClick = (event: MouseEvent) => {
+      const target = (event.target as Element | null)?.closest?.(
+        'button, [role="switch"], [role="tab"]'
+      );
+      if (!target) return;
+      if (
+        target.classList.contains('tag-scroll-button') ||
+        target.classList.contains('window-button')
+      ) {
+        return;
+      }
+      const now = Date.now();
+      if (target === lastTarget && now - lastAt < 300) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      lastTarget = target;
+      lastAt = now;
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
 
   const navigate = (next: Page) => {
     if (next === 'roots' && boot) {
@@ -332,7 +366,7 @@ export default function App() {
       setPage('library');
       setScope('all');
       setFilters(makeFilters('all'));
-      toast('示例资料库已就绪', { tone: 'success', detail: `${result.result.files} 份原创示例文档，存放在 KuraData/demo-library` });
+      toast('示例资料库已就绪', { tone: 'success', detail: `${result.result.files} 份原创示例文档，存放在 FilePocketData/demo-library` });
     } catch (error) {
       toast('载入示例失败', { tone: 'error', detail: errorMessage(error) });
     } finally {

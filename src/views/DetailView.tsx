@@ -74,6 +74,10 @@ export function DetailView({ fileId, boot, onBack, onTagFilter, onRefresh, onDel
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileId]);
 
+  useEffect(() => {
+    if (file) setTagsExpanded(file.tags.length <= 18);
+  }, [file?.id]);
+
   const refreshFile = async () => {
     const detail = await window.kura.files.get(fileId);
     setFile(detail);
@@ -535,10 +539,12 @@ export function DetailView({ fileId, boot, onBack, onTagFilter, onRefresh, onDel
             <p>点击任意标签回到资料库，并以该标签筛选。标签只保存在 FilePocket 索引中。</p>
           </div>
           <div className="tag-wall-actions">
-            <button type="button" className="button ghost small" onClick={() => setTagsExpanded((prev) => !prev)}>
-              {tagsExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
-              {tagsExpanded ? '收起' : '展开全部'}
-            </button>
+            {file.tags.length > 18 ? (
+              <button type="button" className="button ghost small" onClick={() => setTagsExpanded((prev) => !prev)}>
+                {tagsExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+                {tagsExpanded ? '收起标签' : `更多标签 (${file.tags.length})`}
+              </button>
+            ) : null}
             <button type="button" className="button primary small" onClick={() => setTagPickerOpen(true)}>
               <Pencil size={14} />
               编辑标签

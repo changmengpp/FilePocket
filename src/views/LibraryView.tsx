@@ -193,6 +193,8 @@ export function LibraryView({
     let cancelled = false;
     setLoading(true);
     setError(null);
+    // 切换筛选时释放上一批卡片数据，避免旧列表和新列表同时驻留。
+    setFiles([]);
     window.kura.files
       .list(filters)
       .then((result) => {
@@ -547,10 +549,12 @@ export function LibraryView({
               ]}
               className="mini-segmented"
             />
-            <button type="button" className="text-button" onClick={() => setTagsExpanded((prev) => !prev)}>
-              {tagsExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
-              {tagsExpanded ? '收起全部' : '展开全部'}
-            </button>
+            {tagsForBoard.length > 18 ? (
+              <button type="button" className="text-button" onClick={() => setTagsExpanded((prev) => !prev)}>
+                {tagsExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+                {tagsExpanded ? '收起标签' : `更多标签 (${tagsForBoard.length})`}
+              </button>
+            ) : null}
           </div>
         </div>
         <TagBoard

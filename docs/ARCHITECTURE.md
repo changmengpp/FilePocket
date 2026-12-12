@@ -1,6 +1,6 @@
 # FilePocket 架构设计
 
-> 版本：0.8.0 · 更新：2026-12 · 作者：FilePocket contributors
+> 版本：0.8.1 · 更新：2026-12 · 作者：FilePocket contributors
 
 本文描述 FilePocket 的整体架构、关键数据流、删除语义和扩展点。目标不是“功能堆叠”，而是让**原文件绝对安全**、索引可以随时丢弃、标签与预览体验足够顺滑。
 
@@ -24,7 +24,7 @@
 | 桌面容器 | Electron 37 | Windows 便携打包成熟；Chromium 内置 PDF/字体/Canvas；无需 WebView2 额外部署 |
 | 前端 | React 19 + TypeScript + Vite | 组件化标签墙；类型安全；构建简单 |
 | 样式 | 手写 CSS + Design Tokens | 无 Tailwind 构建链；更精确地做标签流式布局与暗色主题 |
-| 数据库 | sql.js（SQLite WASM） | 真正的 SQLite 语义；无原生编译；数据库文件可随 KuraData 备份 |
+| 数据库 | sql.js（SQLite WASM） | 真正的 SQLite 语义；无原生编译；数据库文件可随 FilePocketData 备份 |
 | 文件监控 | chokidar 3 | 纯 JS；支持轮询/事件两种模式 |
 | DOCX | mammoth | DOCX → 安全 HTML，本地解析 |
 | XLSX | 自研 OOXML 读取器（JSZip） | 不依赖原生 canvas；带图表的工作簿也能读 |
@@ -78,7 +78,7 @@
 ### 3.2 数据目录
 
 ```text
-KuraData/                        ← 便携版：EXE 同级；只读时退回 %APPDATA%/FilePocket
+FilePocketData/                        ← 便携版/安装版：EXE 同级；不可写时弹窗提示，不静默回退
 ├─ config.json                   ← 用户配置
 ├─ FilePocket.db                   ← SQLite 索引/标签/回收站状态
 └─ demo-library/                 ← 仅在用户点击“示例资料库”时生成
@@ -118,7 +118,7 @@ social_exclusions
 * `content_text` 截断存储（默认最多 120k 字符），用于搜索与 AI 摘要，不保存原始二进制。
 * `category_override` 支持人工修正“类型标记”，但不改变实际扩展名。
 
-数据库落盘：sql.js 导出为字节流，先写 `.tmp` 再替换，300ms 防抖；退出时强制 flush。索引可以随时删除，不会影响任何原始文件。
+数据库落盘：sql.js 导出为字节流，临时文件写入并 fsync 后原子替换；写盘失败不会直接覆盖原数据库，会弹窗提示并让用户修改操作返回失败。用户修改标签/分类等操作在返回成功前强制落盘。
 
 ---
 
@@ -362,7 +362,7 @@ SocialView：平台 → 账号 → 平铺文件列表（独立搜索）
 
 ### 9.3 窗口、托盘与图标
 
-* 主窗口关闭按钮只触发 `hide()`；托盘存在时不退出进程，资料库监控继续运行。
+* 主窗口关闭行为由 `ui.closeBehavior` 控制：每次询问 / 最小化托盘 / 直接退出；首次默认询问并保存选择。
 * 托盘菜单提供“打开主界面”和“退出 FilePocket”；真正退出前设置 `isQuitting=true`，允许窗口关闭并执行数据库落盘。
 * 托盘/窗口图标使用 `electron/assets/icon.ico`；安装包图标使用 `build/icon.ico`，包含 16/32/48/64/128/256 多尺寸。
 * 单实例再次启动会唤起隐藏的主窗口。
@@ -431,7 +431,7 @@ pnpm build:win              dist + electron-builder portable
 ```
 
 * 当前不引入原生模块，因此**不需要** Visual Studio Build Tools / node-gyp / Docker。
-* 便携目标产物：`release/FilePocket-0.8.0-portable.exe`。
+* 便携目标产物：`release/FilePocket-0.8.1-portable.exe`。
 * CI 参考 `.github/workflows/build.yml`；构建机器需要 Windows x64。
 * 视觉验证用 `KURA_SCREENSHOT_PATH` 环境变量（见 README“开发调试”）。
 
@@ -446,7 +446,7 @@ pnpm build:win              dist + electron-builder portable
 * 筛选/视图切换：结果容器以筛选签名重新挂载，触发卡片错峰入场；排序/类型/标签/列表视图都有连续过渡。
 * 悬浮/点击：卡片抬升与阴影、按钮按下缩放、标签点击回弹、底部批量栏弹簧入场。
 * 详情页 AI 标签/摘要模块按顺序滑入；摘要生成后用 `summary-pop` 回弹显示。
-* `prefers-reduced-motion: reduce` 下自动关闭动画和延迟。
+* `prefers-reduced-motion: reduce` 或设置中关闭弹性动画时，停止关键帧与过渡。
 
 ---
 

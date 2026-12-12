@@ -1000,3 +1000,12 @@ html[data-hints='off'] .preview-safety,
 html[data-hints='off'] .social-list-head > span:last-child {
   display: none !important;
 }
+
+/* 设置中关闭弹性动画时，停止关键帧和过渡，降低渲染与内存开销。 */
+html[data-motion='off'] *,
+html[data-motion='off'] *::before,
+html[data-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

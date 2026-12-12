@@ -1,8 +1,8 @@
 /**
  * 配置与数据目录。
  *
- * 便携版优先把数据放在 EXE 同级的 KuraData/ 中，实现真正的绿色运行；
- * 如果目录不可写（例如放进 Program Files），自动退回 %APPDATA%/KuraDocs。
+ * 便携版优先把数据放在 EXE 同级的 FilePocketData/ 中；目录不可写时明确报错并提示用户，
+ * 如果目录不可写（例如放进 Program Files），明确报错并提示用户处理。
  * 开发模式放在仓库的 dev-data/，不污染用户数据。
  */
 'use strict';
@@ -35,6 +35,8 @@ const DEFAULT_CONFIG = Object.freeze({
   defaultView: 'grid',
   ui: {
     hideHelpText: false,
+    closeBehavior: 'ask',
+    animations: true,
   },
   ai: {
     enabled: false,
@@ -132,7 +134,11 @@ function normalizeConfig(input) {
   cfg.trashRetentionDays = clampInt(cfg.trashRetentionDays, 1, 3650, 30);
   cfg.theme = ['light', 'dark', 'system'].includes(cfg.theme) ? cfg.theme : 'light';
   cfg.defaultView = ['grid', 'list'].includes(cfg.defaultView) ? cfg.defaultView : 'grid';
-  cfg.ui = { hideHelpText: Boolean(cfg.ui?.hideHelpText) };
+  cfg.ui = {
+    hideHelpText: Boolean(cfg.ui?.hideHelpText),
+    closeBehavior: ['ask', 'tray', 'quit'].includes(cfg.ui?.closeBehavior) ? cfg.ui.closeBehavior : 'ask',
+    animations: cfg.ui?.animations !== false,
+  };
   cfg.watch.enabled = Boolean(cfg.watch.enabled);
   cfg.watch.usePolling = Boolean(cfg.watch.usePolling);
   cfg.watch.debounceMs = clampInt(cfg.watch.debounceMs, 200, 10000, 900);
@@ -206,22 +212,70 @@ function isWritableDir(dir) {
 /**
  * @param {import('electron').App} app
  */
+function migrateLegacyDataDir(legacyDir, targetDir) {
+  if (!fs.existsSync(legacyDir)) return false;
+  if (fs.existsSync(targetDir)) return false;
+  try {
+    fs.renameSync(legacyDir, targetDir);
+    return true;
+  } catch {
+    try {
+      fs.cpSync(legacyDir, targetDir, { recursive: true, force: false, errorOnExist: false });
+      return true;
+    } catch (error) {
+      const wrapped = new Error(
+        `旧数据目录迁移失败：${legacyDir} → ${targetDir}。请关闭占用文件的程序，或手动移动该目录后重试。`
+      );
+      wrapped.cause = error;
+      throw wrapped;
+    }
+  }
+}
+
 function resolveDataDir(app) {
   if (process.env.KURADOCS_DATA_DIR) {
     const custom = path.resolve(process.env.KURADOCS_DATA_DIR);
     fs.mkdirSync(custom, { recursive: true });
     return custom;
   }
+
   if (app.isPackaged) {
-    const portableDir = process.env.PORTABLE_EXECUTABLE_DIR;
-    if (portableDir) {
-      const candidate = path.join(portableDir, 'KuraData');
-      if (isWritableDir(candidate)) return candidate;
+    // 便携版和安装版都优先使用 EXE 同级的 FilePocketData。
+    // 不可写时明确报错，不再静默切换到用户目录，避免用户找不到自己的标签索引。
+    const baseDir = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'));
+    const targetDir = path.join(baseDir, 'FilePocketData');
+    const legacyDir = path.join(baseDir, 'KuraData');
+    migrateLegacyDataDir(legacyDir, targetDir);
+    if (!fs.existsSync(targetDir)) {
+      // 兼容旧版本在只读安装目录时回退到系统用户目录留下的数据。
+      let appData = null;
+      try {
+        appData = app.getPath('appData');
+      } catch {
+        appData = null;
+      }
+      if (appData) {
+        for (const candidate of [
+          path.join(appData, 'KuraDocs', 'KuraData'),
+          path.join(appData, 'FilePocket', 'KuraData'),
+        ]) {
+          if (fs.existsSync(candidate)) {
+            migrateLegacyDataDir(candidate, targetDir);
+            break;
+          }
+        }
+      }
     }
-    const userData = path.join(app.getPath('userData'), 'KuraData');
-    fs.mkdirSync(userData, { recursive: true });
-    return userData;
+    if (!isWritableDir(targetDir)) {
+      const error = new Error(
+        `FilePocketData 目录不可写：${targetDir}\n请把 FilePocket 放到可写目录，或为该目录授予写权限后重新启动。`
+      );
+      error.code = 'DATA_DIR_UNWRITABLE';
+      throw error;
+    }
+    return targetDir;
   }
+
   const dev = path.join(path.resolve(__dirname, '..'), 'dev-data');
   fs.mkdirSync(dev, { recursive: true });
   return dev;

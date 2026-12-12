@@ -2,7 +2,7 @@
  * KuraDocs 数据层
  * ------------------------------------------------------------
  * 使用 sql.js（SQLite 的 WebAssembly 发行版）保存“索引 + 标签 + 回收站”元数据。
- * 数据库文件位于 KuraData/kuradocs.db，绝不会写入被管理的原始文件目录。
+ * 数据库文件位于 FilePocketData/kuradocs.db，绝不会写入被管理的原始文件目录。
  *
  * 设计取舍：
  *  - 避免 better-sqlite3 的原生模块编译，保证在任何 Windows 机器上 npm install
@@ -111,13 +111,19 @@ function safeJson(value, fallback) {
   }
 }
 
-class KuraDatabase {
+class FilePocketDatabase {
   constructor(db, filePath) {
     this.db = db;
     this.filePath = filePath;
     this._saveTimer = null;
     this._closed = false;
     this._dirty = false;
+    this._onSaveError = null;
+    this._saveErrorNotified = false;
+  }
+
+  setSaveErrorHandler(handler) {
+    this._onSaveError = typeof handler === 'function' ? handler : null;
   }
 
   static async open(filePath) {
@@ -142,9 +148,9 @@ class KuraDatabase {
 
     const raw = buffer ? new SQL.Database(buffer) : new SQL.Database();
     raw.run('PRAGMA foreign_keys = ON;');
-    const instance = new KuraDatabase(raw, filePath);
+    const instance = new FilePocketDatabase(raw, filePath);
     instance.migrate();
-    instance._writeNow();
+    instance._writeNow(true);
     return instance;
   }
 
@@ -219,32 +225,86 @@ class KuraDatabase {
     if (this._saveTimer.unref) this._saveTimer.unref();
   }
 
-  _writeNow() {
+  _writeNow(throwOnError = false) {
     if (this._saveTimer) {
       clearTimeout(this._saveTimer);
       this._saveTimer = null;
     }
-    if (this._closed) return;
-    const data = Buffer.from(this.db.export());
-    const tmp = `${this.filePath}.tmp`;
+    if (this._closed) return true;
+    let data;
+    try {
+      data = Buffer.from(this.db.export());
+    } catch (error) {
+      this._dirty = true;
+      this._notifySaveError(error);
+      if (throwOnError) throw error;
+      return false;
+    }
+    if (!data.length) {
+      const error = new Error('数据库导出为空，已保留原文件');
+      this._dirty = true;
+      this._notifySaveError(error);
+      if (throwOnError) throw error;
+      return false;
+    }
+
+    const tmp = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+    let lastError = null;
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-      fs.writeFileSync(tmp, data);
-      fs.renameSync(tmp, this.filePath);
-      this._dirty = false;
-    } catch (error) {
-      // Windows 上目标文件被占用时 rename 可能失败，退回到直接写入。
+      const fd = fs.openSync(tmp, 'w');
       try {
-        fs.writeFileSync(this.filePath, data);
-        this._dirty = false;
-      } catch (fallbackError) {
-        console.error('[db] 保存失败', error, fallbackError);
+        fs.writeFileSync(fd, data);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
       }
+      // Windows 文件索引器/杀毒软件偶尔会短暂占用目标文件；重试原子替换，
+      // 不再退回直接覆盖，避免写到一半损坏数据库。
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        try {
+          fs.renameSync(tmp, this.filePath);
+          this._dirty = false;
+          this._saveErrorNotified = false;
+          return true;
+        } catch (error) {
+          lastError = error;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 90);
+        }
+      }
+      throw lastError || new Error('数据库文件替换失败');
+    } catch (error) {
+      lastError = error;
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch {
+        // 临时文件留给下次清理，不覆盖原数据库。
+      }
+      this._dirty = true;
+      this._notifySaveError(error);
+      if (throwOnError) throw error;
+      return false;
     }
   }
 
+  _notifySaveError(error) {
+    if (this._saveErrorNotified) return;
+    this._saveErrorNotified = true;
+    try {
+      if (this._onSaveError) this._onSaveError(error);
+    } catch {
+      // 报告回调本身不能影响保存失败后的状态。
+    }
+  }
+
+  // 用户修改标签/分类等操作使用该方法：写入失败必须让调用方收到错误，
+  // 避免界面提示成功但磁盘上仍是旧数据。
+  persist() {
+    return this._writeNow(true);
+  }
+
   flush() {
-    this._writeNow();
+    return this._writeNow(false);
   }
 
   close() {
@@ -936,4 +996,4 @@ class KuraDatabase {
   }
 }
 
-module.exports = { KuraDatabase, SCHEMA_VERSION, CATEGORY_COLORS, safeJson };
+module.exports = { FilePocketDatabase, SCHEMA_VERSION, CATEGORY_COLORS, safeJson };

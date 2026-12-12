@@ -71,7 +71,7 @@ export function Onboarding({ busy, onPickRoot, onLoadDemo }: OnboardingProps) {
           </div>
 
           <p className="hero-note">
-            示例资料库会复制到 <code>KuraData/demo-library</code>，随时可以删除。你的真实文件永远不会被移动。
+            示例资料库会复制到 <code>FilePocketData/demo-library</code>，随时可以删除。你的真实文件永远不会被移动。
           </p>
         </section>
 

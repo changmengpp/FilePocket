@@ -2262,3 +2262,28 @@
   color: var(--ink);
   background: var(--surface-soft);
 }
+
+.security-warning {
+  margin: 0 20px 14px;
+  padding: 10px 12px;
+  color: color-mix(in srgb, #8a5a12 74%, var(--ink));
+  background: color-mix(in srgb, #f5b942 11%, var(--surface));
+  border: 1px solid color-mix(in srgb, #e2a12e 28%, var(--line));
+  border-radius: 9px;
+}
+
+.security-warning strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #8a5a12;
+  font-size: calc(9.5px * var(--font-scale, 1));
+}
+
+.security-warning p {
+  font-size: calc(8.5px * var(--font-scale, 1));
+  line-height: 1.6;
+}
+
+.setting-toggle-row .mini-segmented {
+  flex: none;
+}

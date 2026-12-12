@@ -100,7 +100,11 @@ export interface AppConfig {
   trashRetentionDays: number;
   theme: 'light' | 'dark' | 'system';
   defaultView: 'grid' | 'list';
-  ui: { hideHelpText: boolean };
+  ui: {
+    hideHelpText: boolean;
+    closeBehavior: 'ask' | 'tray' | 'quit';
+    animations: boolean;
+  };
   ai: AiConfig;
   typography: TypographyConfig;
   preview: { maxFileSizeMB: number; maxTextChars: number };

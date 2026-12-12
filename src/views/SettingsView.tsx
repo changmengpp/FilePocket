@@ -67,9 +67,22 @@ export function SettingsView({ boot, onRefresh, onPickRoot, onLoadDemo }: Settin
     setDraft((prev) => ({ ...prev, ai: { ...prev.ai, [key]: value } }));
   };
 
-  const setUi = (hideHelpText: boolean) => {
-    setDraft((prev) => ({ ...prev, ui: { ...prev.ui, hideHelpText } }));
-    document.documentElement.dataset.hints = hideHelpText ? 'off' : 'on';
+  const setUi = <K extends keyof AppConfig['ui']>(key: K, value: AppConfig['ui'][K]) => {
+    const nextUi = { ...draft.ui, [key]: value };
+    setDraft((prev) => ({ ...prev, ui: { ...prev.ui, [key]: value } }));
+    if (key === 'hideHelpText') {
+      document.documentElement.dataset.hints = value ? 'off' : 'on';
+    }
+    if (key === 'animations') {
+      document.documentElement.dataset.motion = value ? 'on' : 'off';
+    }
+    // 关闭行为会被主进程在下一次关闭窗口时立即读取，不能只依赖 700ms 自动保存。
+    if (key === 'closeBehavior') {
+      window.kura
+        .saveConfig({ ui: nextUi })
+        .then(() => onRefresh())
+        .catch((error) => toast('关闭设置保存失败', { tone: 'error', detail: errorMessage(error) }));
+    }
   };
 
   // API 配置是全局的：编辑后自动保存。即使用户直接点侧边栏“添加文件夹”离开设置页，
@@ -87,8 +100,9 @@ export function SettingsView({ boot, onRefresh, onPickRoot, onLoadDemo }: Settin
         dirtyRef.current = false;
         setAutoSavedAt(Date.now());
         await onRefresh();
-      } catch {
-        // 自动保存失败时保留 dirtyRef，下一次修改或卸载再试。
+      } catch (error) {
+        // 自动保存失败不能被静默吞掉，否则用户会误以为设置已经生效。
+        toast('设置自动保存失败', { tone: 'error', detail: errorMessage(error) });
       }
     }, 700);
     return () => window.clearTimeout(autoSaveTimer.current);
@@ -131,7 +145,7 @@ export function SettingsView({ boot, onRefresh, onPickRoot, onLoadDemo }: Settin
       applyTypography(result.config.typography);
       dirtyRef.current = false;
       await onRefresh();
-      toast('设置已保存', { tone: 'success', detail: '配置写入 KuraData/config.json；资料库文件未被修改。' });
+      toast('设置已保存', { tone: 'success', detail: '配置写入 FilePocketData/config.json；资料库文件未被修改。' });
     } catch (error) {
       toast('保存设置失败', { tone: 'error', detail: errorMessage(error) });
     } finally {
@@ -197,7 +211,7 @@ export function SettingsView({ boot, onRefresh, onPickRoot, onLoadDemo }: Settin
             PREFERENCES
           </span>
           <h1>设置</h1>
-          <p>所有配置保存在本地 KuraData/config.json。API Key 仅在你自己的电脑上。</p>
+          <p>索引、标签与配置保存在 FilePocketData；不会自动迁移原始文档。API Key 仅在你自己的电脑上。</p>
         </div>
         <div className="view-actions">
           <button type="button" className="button primary" onClick={save} disabled={saving}>
@@ -218,6 +232,10 @@ export function SettingsView({ boot, onRefresh, onPickRoot, onLoadDemo }: Settin
               </div>
               <Switch checked={draft.ai.enabled} onChange={(value) => setAi('enabled', value)} label="开启全局 AI 功能" />
             </header>
+            <div className="security-warning">
+              <strong>AI 与数据安全提示</strong>
+              <p>开启 AI 后，文档片段和 OCR 图片会发送到你配置的 API 服务；API Key 以明文保存在配置文件中。请勿直接分享或上传 FilePocketData 文件夹。</p>
+            </div>
 
             <div className={`settings-section ${draft.ai.enabled ? '' : 'muted'}`}>
               <div className="global-config-note">
@@ -625,8 +643,35 @@ export function SettingsView({ boot, onRefresh, onPickRoot, onLoadDemo }: Settin
                 </div>
                 <Switch
                   checked={draft.ui.hideHelpText}
-                  onChange={setUi}
+                  onChange={(value) => setUi('hideHelpText', value)}
                   label="隐藏界面辅助小字说明"
+                />
+              </div>
+              <div className="setting-toggle-row">
+                <div>
+                  <strong>弹性交互动画</strong>
+                  <span>关闭后停止弹性过渡和关键帧动画，可降低渲染开销。</span>
+                </div>
+                <Switch
+                  checked={draft.ui.animations}
+                  onChange={(value) => setUi('animations', value)}
+                  label="弹性交互动画"
+                />
+              </div>
+              <div className="setting-toggle-row">
+                <div>
+                  <strong>关闭主窗口时</strong>
+                  <span>首次关闭会询问并保存默认行为；也可以在这里直接修改。</span>
+                </div>
+                <Segmented
+                  value={draft.ui.closeBehavior}
+                  onChange={(value) => setUi('closeBehavior', value)}
+                  options={[
+                    { value: 'ask', label: '每次询问' },
+                    { value: 'tray', label: '最小化托盘' },
+                    { value: 'quit', label: '直接退出' },
+                  ]}
+                  className="mini-segmented"
                 />
               </div>
             </div>
@@ -681,7 +726,7 @@ export function SettingsView({ boot, onRefresh, onPickRoot, onLoadDemo }: Settin
             <ShieldCheck size={17} />
             <div>
               <h3>数据安全</h3>
-              <p>删除 KuraData 只会丢失标签与索引，不会删除任何文档。建议把 KuraData 与资料库分开备份。</p>
+              <p>索引与标签保存在 FilePocketData，不会自动迁移原始文档。删除该目录只会丢失索引，不会删除文档。</p>
             </div>
           </section>
         </aside>

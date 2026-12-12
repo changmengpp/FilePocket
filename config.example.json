@@ -70,6 +70,8 @@
     "contentConcurrency": 2
   },
   "ui": {
-    "hideHelpText": false
+    "hideHelpText": false,
+    "closeBehavior": "ask",
+    "animations": true
   }
 }

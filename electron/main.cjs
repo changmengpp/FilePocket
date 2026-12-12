@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, Menu, protocol, shell, session, Tray } = require('electron');
 
-const { KuraDatabase } = require('./db.cjs');
+const { FilePocketDatabase } = require('./db.cjs');
 const { ConfigStore, resolveDataDir } = require('./config.cjs');
 const { LibraryService } = require('./indexer.cjs');
 const { registerIpc } = require('./ipc.cjs');
@@ -35,6 +35,7 @@ if (process.platform === 'win32') app.setAppUserModelId('io.filepocket.app');
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
+let closePromptOpen = false;
 let db = null;
 let configStore = null;
 let library = null;
@@ -166,11 +167,53 @@ function createWindow() {
   mainWindow.on('maximize', () => mainWindow?.webContents.send('window:maximized', true));
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window:maximized', false));
   mainWindow.on('close', (event) => {
-    // 默认关闭按钮只隐藏到托盘；只有托盘“退出程序”或系统退出才真正关闭。
-    if (!isQuitting && tray) {
+    if (isQuitting) return;
+    if (!tray) {
+      isQuitting = true;
+      return;
+    }
+    const behavior = configStore?.get()?.ui?.closeBehavior || 'ask';
+    if (behavior === 'tray') {
       event.preventDefault();
       mainWindow?.hide();
+      return;
     }
+    if (behavior === 'quit') {
+      isQuitting = true;
+      return;
+    }
+    event.preventDefault();
+    if (closePromptOpen) return;
+    closePromptOpen = true;
+    dialog
+      .showMessageBox(mainWindow, {
+        type: 'question',
+        title: 'FilePocket',
+        message: '关闭 FilePocket 时如何处理？',
+        detail: '选择后会保存为默认行为，可在「设置 → 外观」中随时修改。',
+        buttons: ['最小化到托盘', '直接退出程序'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      .then(({ response }) => {
+        closePromptOpen = false;
+        const nextBehavior = response === 1 ? 'quit' : 'tray';
+        try {
+          configStore.save({ ui: { closeBehavior: nextBehavior } });
+        } catch {
+          dialog.showErrorBox('关闭设置未保存', '无法写入配置，请检查 FilePocketData 目录权限。');
+        }
+        if (response === 1) {
+          isQuitting = true;
+          mainWindow?.close();
+        } else {
+          mainWindow?.hide();
+        }
+      })
+      .catch(() => {
+        closePromptOpen = false;
+      });
   });
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -293,7 +336,23 @@ async function bootstrap() {
   Menu.setApplicationMenu(null);
   dataDir = resolveDataDir(app);
   configStore = new ConfigStore(dataDir);
-  db = await KuraDatabase.open(path.join(dataDir, 'kuradocs.db'));
+  db = await FilePocketDatabase.open(path.join(dataDir, 'kuradocs.db'));
+  db.setSaveErrorHandler((error) => {
+    const message = `数据库保存失败：${error?.message || error}\n请检查 FilePocketData 目录权限或磁盘空间。标签/索引修改可能尚未写入磁盘。`;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      dialog.showMessageBox(mainWindow, {
+        type: 'error',
+        title: 'FilePocket 保存失败',
+        message: '数据库保存失败',
+        detail: message,
+        buttons: ['知道了'],
+        noLink: true,
+      }).catch(() => {});
+      mainWindow.webContents.send('db:saveError', { message });
+    } else {
+      dialog.showErrorBox('FilePocket 保存失败', message);
+    }
+  });
 
   library = new LibraryService({
     db,
@@ -366,6 +425,10 @@ app.whenReady().then(async () => {
     await bootstrap();
   } catch (error) {
     console.error('[app] 初始化失败', error);
+    dialog.showErrorBox(
+      'FilePocket 启动失败',
+      String(error?.message || error || '未知错误')
+    );
     app.quit();
   }
 });

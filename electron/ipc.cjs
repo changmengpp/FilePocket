@@ -68,6 +68,15 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
 
   const notifyLibrary = () => send('library:changed', { type: 'mutation' });
 
+  // 用户修改类操作先落盘，再通知渲染进程刷新。失败时抛出，界面不会假装成功。
+  const persistDb = () => {
+    try {
+      db.persist();
+    } catch (error) {
+      throw new Error(`数据保存失败，修改尚未写入磁盘：${error?.message || error}`);
+    }
+  };
+
   function decoratedPath(file, roots) {
     if (!file) return file;
     const target = path.resolve(file.path);
@@ -235,6 +244,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
 
   ipcMain.handle('files:open', async (_event, id) => {
     const result = await openFile(db, id);
+    persistDb();
     notifyLibrary();
     return result;
   });
@@ -243,6 +253,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
 
   ipcMain.handle('files:favorite', (_event, id, favorite) => {
     db.setFavorite(id, Boolean(favorite));
+    persistDb();
     notifyLibrary();
     return decorateFile(db.getFileDetail(id));
   });
@@ -250,6 +261,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
   ipcMain.handle('files:category', (_event, id, category) => {
     if (category !== null && category !== '' && !CATEGORIES[category]) throw new Error('未知类型');
     db.setCategoryOverride(id, category || null);
+    persistDb();
     notifyLibrary();
     return decorateFile(db.getFileDetail(id));
   });
@@ -257,6 +269,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
   ipcMain.handle('files:updateTags', (_event, id, tagIds) => {
     const clean = cleanIds(tagIds);
     const tags = db.setFileTags(id, clean, 'manual');
+    persistDb();
     notifyLibrary();
     return tags;
   });
@@ -264,6 +277,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
   ipcMain.handle('files:softDelete', (_event, ids) => {
     const clean = cleanIds(ids);
     db.softDelete(clean);
+    persistDb();
     notifyLibrary();
     return { count: clean.length };
   });
@@ -271,12 +285,14 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
   ipcMain.handle('files:restore', (_event, ids) => {
     const clean = cleanIds(ids);
     db.restore(clean);
+    persistDb();
     notifyLibrary();
     return { count: clean.length };
   });
 
   ipcMain.handle('files:systemTrash', async (_event, ids) => {
     const result = await moveToSystemTrash({ db, config: configStore.get(), ids: cleanIds(ids) });
+    persistDb();
     notifyLibrary();
     return result;
   });
@@ -288,6 +304,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
       throw new Error('只能清理回收站中的索引项');
     }
     const result = purgeIndexOnly({ db, ids: clean });
+    persistDb();
     notifyLibrary();
     return result;
   });
@@ -299,6 +316,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
       throw new Error('只能永久删除回收站中的文件');
     }
     const result = await deletePermanently({ db, config: configStore.get(), ids: clean });
+    persistDb();
     notifyLibrary();
     return result;
   });
@@ -321,18 +339,21 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
 
   ipcMain.handle('tags:create', (_event, payload) => {
     const tag = db.createTag(cleanPatch(payload));
+    persistDb();
     notifyLibrary();
     return tag;
   });
 
   ipcMain.handle('tags:update', (_event, id, patch) => {
     const tag = db.updateTag(id, cleanPatch(patch));
+    persistDb();
     notifyLibrary();
     return tag;
   });
 
   ipcMain.handle('tags:delete', (_event, id) => {
     db.deleteTag(id);
+    persistDb();
     notifyLibrary();
     return true;
   });
@@ -518,6 +539,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
     const config = await aiConfigForDraft(null);
     if (!config.enabled) throw new Error('请先在设置中开启 AI 标签');
     const result = await tagOne(id, config);
+    persistDb();
     notifyLibrary();
     return result;
   });
@@ -548,6 +570,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
         break;
       }
     }
+    persistDb();
     notifyLibrary();
     send('ai:complete', { succeeded: results.length, failed: failed.length, skipped: skipped.length });
     return { succeeded: results.length, failed, skipped, total: clean.length };
@@ -573,6 +596,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
       usage = result.usage;
     }
     db.setAiSummary(id, summary);
+    persistDb();
     const latest = db.getFileDetail(id);
     notifyLibrary();
     return {
@@ -595,12 +619,15 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
     const content = await readAnalyzableText(row, config);
     if (!content.ok) throw new Error(content.reason);
     const history = Array.isArray(payload?.history) ? payload.history : [];
-    return askDocument(config, {
+    const answer = await askDocument(config, {
       fileName: row.name,
       text: content.text,
       question,
       history,
     });
+    // readAnalyzableText 可能写入了 OCR 正文或摘要。
+    persistDb();
+    return answer;
   });
 
   ipcMain.handle('ai:suggestTagMerges', async () => {
@@ -623,6 +650,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
         ? db.removeTagsFromFiles(fileIds, tagIds)
         : db.addTagsToFiles(fileIds, tagIds, 'manual');
     if (mode === 'add') db.removePlaceholderTags(fileIds);
+    persistDb();
     notifyLibrary();
     return { count, mode, files: fileIds.length, tags: tagIds.length };
   });
@@ -633,6 +661,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
     const key = String(id || '').trim();
     if (!key) throw new Error('文件标识无效');
     db.addSocialExclusion(key);
+    persistDb();
     return { ok: true };
   });
 
@@ -670,6 +699,7 @@ function registerIpc({ db, configStore, library, dataDir, getWindow }) {
       });
     }
     const result = db.mergeTags(canonical.id, aliasIds);
+    persistDb();
     notifyLibrary();
     return result;
   });

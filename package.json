@@ -1,6 +1,6 @@
 {
   "name": "filepocket",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "FilePocket — 本地优先、标签驱动的文档库",
   "author": "FilePocket contributors",
@@ -68,6 +68,12 @@
       "LICENSE",
       "THIRD_PARTY_NOTICES.md",
       "package.json",
+      "!**/*.map",
+      "!**/*.ts",
+      "!**/*.tsx",
+      "!**/test/**",
+      "!**/tests/**",
+      "!**/__tests__/**",
       "!node_modules/canvas/**/*"
     ],
     "extraResources": [
